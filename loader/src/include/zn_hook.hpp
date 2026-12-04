@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 namespace zn::hook {
 
 enum class PltEngine { kYukiPlt, kLsplt };
@@ -8,6 +10,10 @@ void setPltEngine(PltEngine e);
 void initPltEngineFromConfig();
 PltEngine getPltEngine();
 
+// Number of paired RX/RW tail-jump stub slabs allocated in this process.
+// Single-module PLT hooks use direct GOT patching and allocate zero slabs.
+size_t getStubSlabCount();
+
 // Coordinates YukiPLT's process-owner guard across fork() when YukiPLT was
 // initialized in the parent (e.g. a ZN module hooked a symbol in Zygote).
 // Returns true if the caller must invoke afterForkParent/afterForkChild.
@@ -15,7 +21,7 @@ bool prepareFork();
 void afterForkParent();
 void afterForkChild();
 
-// True if ByteHook was initialized or any inline/PLT hook chain is active
+// True if any inline/PLT hook chain is active
 // (so libzygisk.so and its dispatch stubs must stay mapped).
 bool hasActiveHooks();
 

@@ -40,6 +40,9 @@ const WORKER_POOL_SIZE: usize = 16;
 const WORKER_QUEUE_CAPACITY: usize = 128;
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(3);
 const COMPANION_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const ZYGISK_MODULE_MEMFD_NAME: &str = "runtime-ext";
+const ZN_MODULE_MEMFD_NAME: &str = "native-ext";
+const SHM_MEMFD_NAME: &str = "gfxstats-cache";
 
 /// Represents a loaded Zygisk module.
 struct Module {
@@ -575,7 +578,7 @@ fn load_modules() -> Result<Vec<Module>> {
         }
 
         info!("Loading module `{}`...", name);
-        match create_library_fd(&so_path, "zygisk-module") {
+        match create_library_fd(&so_path, ZYGISK_MODULE_MEMFD_NAME) {
             Ok(lib_fd) => {
                 modules.push(Module {
                     name,
@@ -1318,7 +1321,7 @@ fn scan_zn_modules_for_target(process_name: &str, process_path: &str) -> Result<
                 continue;
             }
 
-            match create_library_fd(&canonical_lib, "zn-module") {
+            match create_library_fd(&canonical_lib, ZN_MODULE_MEMFD_NAME) {
                 Ok(lib_fd) => {
                     info!(
                         "ZN: prepared module `{}` for {} (companion={})",
@@ -1422,7 +1425,7 @@ fn initialize_shared_memory() -> Result<()> {
     let size = size_of::<constants::ShmLayout>();
     let memfd = memfd::MemfdOptions::default()
         .allow_sealing(true)
-        .create("zygisk-shm")?;
+        .create(SHM_MEMFD_NAME)?;
 
     {
         let file = memfd.as_file();
@@ -1449,7 +1452,8 @@ fn initialize_shared_memory() -> Result<()> {
 
     // Apply F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_FUTURE_WRITE | F_SEAL_SEAL after our own
     // writable mapping is established, and hand out a read-only fd opened via /proc/self/fd
-    // so clients can never map or write to zygisk-shm even on kernels without F_SEAL_FUTURE_WRITE.
+    // so clients can never map or write to the shared memory memfd even on kernels without
+    // F_SEAL_FUTURE_WRITE.
     const F_SEAL_FUTURE_WRITE: libc::c_int = 0x0010;
     let seals_with_future =
         libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | F_SEAL_FUTURE_WRITE | libc::F_SEAL_SEAL;
@@ -1491,8 +1495,6 @@ fn initialize_shared_memory() -> Result<()> {
 
     Ok(())
 }
-
-
 
 fn cache_process_flags(uid: u32, flags: u32) {
     if let Some(shm) = SHARED_MEMORY.get() {
